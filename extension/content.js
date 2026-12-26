@@ -11,6 +11,7 @@
   let mode = null; // null | 'select' | 'ask' | 'sending' | 'toast'
   let host = null;
   let shadow = null;
+  let topLayer = null; // 页面已有的 top layer 元素（modal dialog / popover），遮罩挂在它内部
   let startX = 0;
   let startY = 0;
   let dragging = false;
@@ -25,7 +26,7 @@
   }
 
   const STYLE = `
-    .root { position: absolute; inset: 0; pointer-events: none;
+    .root { position: fixed; inset: 0; pointer-events: none;
       font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
     .overlay { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; background: transparent; }
     .hint { position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
@@ -60,8 +61,13 @@
 
   function onRuntimeMessage(msg, sender, sendResponse) {
     if (msg && msg.type === 'SB_START_SELECT') {
-      startSelect();
-      sendResponse({ ok: true });
+      try {
+        startSelect();
+        sendResponse({ ok: true });
+      } catch (e) {
+        clog('startSelect ERR ' + ((e && (e.stack || e.message)) || e));
+        sendResponse({ ok: false, error: String((e && e.message) || e) });
+      }
     }
   }
   chrome.runtime.onMessage.addListener(onRuntimeMessage);
@@ -76,11 +82,51 @@
 
   /* ---------------- host 管理 ---------------- */
 
-  function ensureHost() {
+  // 遮罩必须能盖住"页面自己用 showModal() 打开的弹窗"（例如题图放大层），而且遮罩自己必须可交互。
+  //
+  // 关键约束（Chrome 的 top layer / inert 规则）：
+  //   1. top layer 只能由 <dialog>.showModal() 或 popover 进入，普通 fixed div 盖不住；
+  //   2. 但 showModal() 会把整个 document 置为 inert —— 包括之后才 showPopover() 的元素
+  //      （它在视觉上位于最上层，却收不到鼠标事件）；
+  //   3. popover 同样收不到事件，因为 inert 是 document 级的。
+  //
+  // 因此这里不自己开 top layer，而是"钻进"页面已有的 top layer 元素里：
+  // 把 shadow host 作为该 dialog / popover 的子节点插入 —— 它是那个元素的后代，
+  // 不受 inert 影响，同时天然与页面弹窗同层，能盖住弹窗内容。
+  // 页面没有 top layer 元素时，退回普通 fixed + 最高 z-index。
+  function findTopLayerHost() {
+    // :modal 精确匹配 modal dialog；:popover-open 匹配已展开的 popover
+    const modals = Array.from(document.querySelectorAll('dialog[open]')).filter((d) => {
+      try { return d.matches(':modal'); } catch (e) { return false; }
+    });
+    if (modals.length) return modals[modals.length - 1];
+    const pops = Array.from(document.querySelectorAll('[popover]')).filter((p) => {
+      try { return p.matches(':popover-open'); } catch (e) { return false; }
+    });
+    if (pops.length) return pops[pops.length - 1];
+    return null;
+  }
+
+  function ensureHost(modal) {
     removeHost();
+    if (modal === false) {
+      // 轻提示用普通容器：不抢页面焦点、不阻塞页面交互
+      host = document.createElement('div');
+      host.id = HOST_ID;
+      host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;';
+      shadow = host.attachShadow({ mode: 'open' });
+      const st = document.createElement('style');
+      st.textContent = STYLE;
+      shadow.appendChild(st);
+      const r = document.createElement('div');
+      r.className = 'root';
+      shadow.appendChild(r);
+      (document.documentElement || document.body).appendChild(host);
+      return r;
+    }
+
     host = document.createElement('div');
     host.id = HOST_ID;
-    host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;';
     shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = STYLE;
@@ -88,15 +134,52 @@
     const root = document.createElement('div');
     root.className = 'root';
     shadow.appendChild(root);
-    (document.documentElement || document.body).appendChild(host);
+
+    const layer = findTopLayerHost();
+    if (layer) {
+      // 挂在页面弹窗内部：position:fixed 让它铺满视口（fixed 不受 dialog 的 overflow 裁剪，
+      // 除非祖先有 transform/filter，这里再退一步用 absolute 兜底）
+      host.style.cssText =
+        'all:initial;display:block;position:fixed;inset:0;width:100vw;height:100vh;' +
+        'pointer-events:none;z-index:2147483647;';
+      layer.appendChild(host);
+      topLayer = layer;
+    } else {
+      // 没有 top layer 元素：普通 fixed 容器 + 最高 z-index 即可
+      host.style.cssText =
+        'all:initial;display:block;position:fixed;inset:0;width:100vw;height:100vh;' +
+        'pointer-events:none;z-index:2147483647;';
+      (document.documentElement || document.body).appendChild(host);
+    }
     return root;
   }
 
   function removeHost() {
+    topLayer = null;
     const old = document.getElementById(HOST_ID);
     if (old) old.remove();
     host = null;
     shadow = null;
+  }
+
+  // Esc 取消要稳：遮罩挂在页面弹窗内部，键盘事件目标可能在 shadow DOM 内的输入框、
+  // 也可能在页面其它地方，因此多处挂捕获监听；host 拿到焦点时最稳。
+  function bindEscape(onEscape) {
+    const handler = (e) => {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      if (mode !== 'select' && mode !== 'ask') return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { e.stopImmediatePropagation(); } catch (err) {}
+      onEscape();
+    };
+    const targets = [];
+    if (host) targets.push(host);
+    targets.push(document, window);
+    targets.forEach((t) => t.addEventListener('keydown', handler, true));
+    return () => {
+      targets.forEach((t) => t.removeEventListener('keydown', handler, true));
+    };
   }
 
   function stopTimers() {
@@ -118,6 +201,7 @@
     const root = ensureHost();
     const overlay = document.createElement('div');
     overlay.className = 'overlay';
+    overlay.tabIndex = -1;
     const hint = document.createElement('div');
     hint.className = 'hint';
     hint.textContent = '拖动框选截图区域 · 松开后自动发送 · Esc 取消';
@@ -131,7 +215,12 @@
     root.appendChild(overlay);
 
     overlay.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('keydown', onSelectKeyDown, true);
+    // 把焦点放到遮罩上，键盘事件（Esc）才能稳定送达页面而不是浏览器 UI
+    try { overlay.focus({ preventScroll: true }); } catch (e) { overlay.focus(); }
+    const unbindEsc = bindEscape(() => {
+      mode = null;            // 先置位，避免 removeHost() 触发的 toggle 再次进入清理
+      cleanupSelect();
+    });
 
     function onMouseDown(e) {
       if (e.button !== 0) return;
@@ -184,19 +273,10 @@
       sendRegion(rect);
     }
 
-    function onSelectKeyDown(e) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        cleanupSelect();
-        mode = null;
-      }
-    }
-
     function cleanupSelect() {
       window.removeEventListener('mousemove', onMouseMove, true);
       window.removeEventListener('mouseup', onMouseUp, true);
-      window.removeEventListener('keydown', onSelectKeyDown, true);
+      try { unbindEsc(); } catch (e) {}
       removeHost();
     }
   }
@@ -308,6 +388,7 @@
       clog('ask send prompt=' + prompt.slice(0, 80));
       cancelTimers();
       mode = 'sending';
+      try { unbindEsc(); } catch (e) {}
       removeHost();
       chrome.runtime.sendMessage({ type: 'SB_ASK', prompt })
         .then((res) => {
@@ -324,6 +405,7 @@
     function cancelAll() {
       cancelTimers();
       mode = null;
+      try { unbindEsc(); } catch (e) {}
       removeHost();
     }
 
@@ -331,6 +413,9 @@
       if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     }
+
+    // Esc 取消：popover/页面焦点不稳时靠 bindEscape 兜底
+    const unbindEsc = bindEscape(() => cancelAll());
 
     input.addEventListener('input', onTyping);
     input.addEventListener('keydown', (e) => {
@@ -368,7 +453,7 @@
     stopTimers();
     mode = 'toast';
     clog('toast: ' + text);
-    const root = ensureHost();
+    const root = ensureHost(false);
     const toast = document.createElement('div');
     toast.className = 'toast';
     toast.textContent = text;

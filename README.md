@@ -233,6 +233,7 @@ auto-C&A/
 - **自动发送失败**：看收件服务窗口的 `[autosend]` 日志；WorkBuddy 窗口布局变化时微调 `click_x_ratio` / `click_y_ratio`，或调大粘贴延时。
 - **发送后想回浏览器**：按 `Alt+Z`（WorkBuddy 前台时生效；其它程序里 `Alt+Z` 不受影响）。
 - **剪贴板没写上**：弹窗里点「复制图片」；或确认本地服务在运行（`POST /clipboard` 由它完成）。
+- **页面弹窗（modal dialog）里框选不了 / 框到的是弹窗文字**：遮罩会自动挂进页面自己的 top layer 弹窗内，正常情况无需处理。若某个站点的弹窗用了特殊结构导致仍不可用，用 [docs/modal-dialog-test.html](docs/modal-dialog-test.html) 复现并反馈。
 - **想换 Agent**：见第四节与 [docs/ADAPTING.md](docs/ADAPTING.md)，只改 `adapter` 与对应适配器文件。
 
 ---
