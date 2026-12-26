@@ -29,6 +29,22 @@ DEFAULT_CONFIG = {
     "delay_after_text_paste_ms": 450,
     "window_title_keyword": "WorkBuddy",
     "process_name": "workbuddyai-app.exe",
+    "target_app": "workbuddyai",
+}
+
+# 可选的 WorkBuddy 目标应用预设：两台客户端进程名不同，靠进程名精确区分。
+# 想加其它同名窗口的应用，在这里加一项即可。
+TARGET_PRESETS = {
+    "workbuddyai": {
+        "label": "WorkBuddy AI",
+        "process_name": "workbuddyai-app.exe",
+        "window_title_keyword": "WorkBuddy AI",
+    },
+    "workbuddy": {
+        "label": "WorkBuddy",
+        "process_name": "workbuddy-app.exe",
+        "window_title_keyword": "WorkBuddy",
+    },
 }
 
 
@@ -40,6 +56,43 @@ def load_config():
     except Exception:
         pass
     return cfg
+
+
+def save_config(updates):
+    """把 updates 合并写回 autosend_config.json（保留其它已有配置项）。"""
+    data = {}
+    if CONFIG_PATH.exists():
+        try:
+            data = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+        except Exception:
+            data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.update(updates)
+    CONFIG_PATH.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return load_config()
+
+
+def resolve_target(cfg):
+    """根据 cfg['target_app'] 解析出实际用于找窗口的进程名、标题关键字和显示名。"""
+    tid = str(cfg.get("target_app") or "").strip()
+    preset = TARGET_PRESETS.get(tid)
+    if preset:
+        return {
+            "id": tid,
+            "label": preset["label"],
+            "process_name": preset["process_name"].lower(),
+            "window_title_keyword": preset["window_title_keyword"],
+        }
+    # target_app 为空或未知时，退回配置文件里手写的窗口参数
+    return {
+        "id": "custom",
+        "label": str(cfg.get("process_name") or "WorkBuddy"),
+        "process_name": str(cfg.get("process_name") or "").lower(),
+        "window_title_keyword": str(cfg.get("window_title_keyword") or "WorkBuddy"),
+    }
 
 
 if sys.platform != "win32":
@@ -193,6 +246,7 @@ else:
             k.CloseHandle(h)
 
     def find_workbuddy_window(cfg):
+        target = resolve_target(cfg)
         found = []
         CB = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
@@ -206,14 +260,15 @@ else:
                 buf = ctypes.create_unicode_buffer(n + 1)
                 u.GetWindowTextW(hwnd, buf, n + 1)
                 title = buf.value
-                if cfg["window_title_keyword"].lower() not in title.lower():
+                if target["window_title_keyword"].lower() not in title.lower():
                     return True
                 cls = ctypes.create_unicode_buffer(128)
                 u.GetClassNameW(hwnd, cls, 128)
                 if cls.value != "Chrome_WidgetWin_1":
                     return True
+                # 进程名是区分两个 WorkBuddy 的关键判据，必须严格匹配
                 exe = _process_exe(_window_pid(hwnd))
-                if exe and exe != str(cfg["process_name"]).lower():
+                if target["process_name"] and exe != target["process_name"]:
                     return True
                 r = wt.RECT()
                 u.GetWindowRect(hwnd, ctypes.byref(r))
@@ -292,12 +347,14 @@ else:
         prompt = (prompt or "").strip() or cfg.get("default_prompt", "")
         log = log or (lambda *a: None)
 
+        target = resolve_target(cfg)
+        label = target["label"]
         win = find_workbuddy_window(cfg)
         if not win:
-            return {"ok": False, "error": "没找到 WorkBuddy 窗口，请先打开 WorkBuddy"}
+            return {"ok": False, "error": f"没找到 {label} 窗口（进程 {target['process_name']}），请先打开 {label}"}
 
         if not force_foreground(win["hwnd"]):
-            return {"ok": False, "error": "无法把 WorkBuddy 窗口切到前台"}
+            return {"ok": False, "error": f"无法把 {label} 窗口切到前台"}
 
         time.sleep(cfg.get("delay_after_focus_ms", 450) / 1000.0)
 
@@ -326,5 +383,5 @@ else:
         press_key(VK_RETURN)
         time.sleep(0.12)
 
-        log(f"autosend: 已发送到 WorkBuddy（点击坐标 {int(cx)},{int(cy)}，窗口 {w}x{h}）")
-        return {"ok": True, "detail": "sent", "click": [int(cx), int(cy)], "prompt": prompt}
+        log(f"autosend: 已发送到 {label}（点击坐标 {int(cx)},{int(cy)}，窗口 {w}x{h}）")
+        return {"ok": True, "detail": "sent", "click": [int(cx), int(cy)], "prompt": prompt, "target": label}

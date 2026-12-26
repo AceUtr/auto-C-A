@@ -58,7 +58,15 @@
       <span>本地接收地址</span>
       <input id="serverUrl" type="text" spellcheck="false" placeholder="http://127.0.0.1:17890">
     </label>
-    <label class="check"><input id="autoSend" type="checkbox"> 截图后自动发送到 WorkBuddy 并提问</label>
+    <label class="field">
+      <span>发送到哪个应用（截图和提问会发到所选应用的当前会话）</span>
+      <select id="targetApp">
+        <option value="workbuddyai">WorkBuddy AI（进程 WorkBuddyAI-app.exe）</option>
+        <option value="workbuddy">WorkBuddy（另一个，进程 WorkBuddy-app.exe）</option>
+      </select>
+      <small class="field-tip">选择后立即生效并保存。发送前请先打开对应的那个应用窗口。</small>
+    </label>
+    <label class="check"><input id="autoSend" type="checkbox"> <span id="autoSendText">截图后自动发送到所选应用并提问</span></label>
     <label class="check"><input id="autoCopy" type="checkbox"> 截图后同时复制到剪贴板（备用）</label>
     <label class="field">
       <span>默认提问（5 秒内不输入时自动发送；回车可直接跳过等待）</span>

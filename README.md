@@ -61,6 +61,7 @@
 | 自定义提问 | 框里输入问题后回车发送（`Shift+Enter` 换行，输入时倒计时暂停） |
 | `Esc` 取消 | 不发送任何内容 |
 | 默认提问可改 | 扩展弹窗「设置 → 默认提问」里自定义 |
+| 两个 WorkBuddy 可切换 | 扩展弹窗「设置 → 发送到哪个应用」一键选择 WorkBuddy AI 或另一个 WorkBuddy（按进程名区分） |
 | 自动送进 Agent 并回车 | 默认适配 WorkBuddy：切前台 → 点输入框 → 粘贴截图 → 粘贴问题 → 回车 |
 | `Alt + Z` 返回浏览器 | 发送后 WorkBuddy 在前台，按 `Alt+Z` 回到刚才的浏览器窗口 |
 | 自动复制到剪贴板 | 截图同时写入系统剪贴板（PNG + CF_DIB），本地服务没开时也能手动粘贴 |
@@ -175,10 +176,11 @@ def send(image_path: str, prompt: str, cfg: dict, log) -> dict:
 | `delay_after_focus_ms` | `450` | 切前台后等待 |
 | `delay_after_image_paste_ms` | `1100` | 粘贴截图后等待（图大/机器慢可调大） |
 | `delay_after_text_paste_ms` | `450` | 粘贴问题后、回车前等待 |
-| `window_title_keyword` / `process_name` | `WorkBuddy` / `workbuddyai-app.exe` | WorkBuddy 窗口识别 |
+| `window_title_keyword` / `process_name` | `WorkBuddy` / `workbuddyai-app.exe` | 自定义窗口识别（未指定 `target_app` 预设时才用） |
+| `target_app` | `"workbuddyai"` | 内置目标：`workbuddyai`（WorkBuddy AI，`workbuddyai-app.exe`）或 `workbuddy`（另一个 WorkBuddy，`workbuddy-app.exe`）。**按进程名严格区分，两个同时开着也不会发错** |
 | `custom_endpoint` / `custom_token` / `custom_timeout_s` | 空 / 空 / `60` | 通用 HTTP 适配器配置 |
 
-扩展弹窗「设置」里还有：本地接收地址、自动发送开关、自动复制开关、**默认提问提示词**。
+扩展弹窗「设置」里还有：本地接收地址、**发送到哪个应用**（下拉选择后立即生效并写入 `target_app`，也可点「保存设置」）、自动发送开关、自动复制开关、**默认提问提示词**。切换目标前请先打开对应那个应用的窗口；两个 WorkBuddy 窗口前台时都支持 `Alt+Z` 返回浏览器。
 
 ---
 
@@ -186,8 +188,10 @@ def send(image_path: str, prompt: str, cfg: dict, log) -> dict:
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/ping` | 健康检查：收件箱路径、已收张数、`autosend` 开关、`adapter`、版本 |
-| POST | `/upload?url=&title=&prompt=&autosend=1` | 请求体为 PNG；保存后若 `autosend=1` 则交给适配器 |
+| GET | `/ping` | 健康检查：收件箱路径、已收张数、`autosend` 开关、`adapter`、当前 `target_app` / `target_label`、版本 |
+| GET | `/config` | 返回可选目标应用列表 `targets` 与当前 `target_app` |
+| POST | `/config` | 切换目标应用：body `{"target_app": "workbuddyai"}` 或 `{"target_app": "workbuddy"}`，立即写入配置文件生效 |
+| POST | `/upload?url=&title=&prompt=&autosend=1&target_app=` | 请求体为 PNG；保存后若 `autosend=1` 则交给适配器（`target_app` 可选，单次覆盖目标而不改持久配置） |
 | POST | `/clipboard` | 请求体为 PNG；由本地服务写入系统剪贴板（PNG + CF_DIB） |
 | GET | `/latest` | 返回最近一张截图 PNG |
 | POST | `/log` | `{"src": "...", "msg": "..."}`，追加写入 `inbox/extension.log` |

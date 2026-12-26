@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "截图传送门 · WorkBuddy",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "按 Alt+A 框选截图，5 秒后自动发送到 WorkBuddy 并提问（回车可立即发送，提示词可自定义）；不启用扩展时不会发送任何内容。",
   "minimum_chrome_version": "116",
   "permissions": [

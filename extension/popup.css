@@ -291,6 +291,7 @@ h1 {
 }
 
 .field input,
+.field select,
 .field textarea {
   width: 100%;
   border: 1px solid var(--line);
@@ -303,11 +304,17 @@ h1 {
   resize: vertical;
 }
 
+.field-tip {
+  font-size: 10px;
+  color: var(--muted);
+}
+
 .field input {
   font-family: ui-monospace, Consolas, monospace;
 }
 
 .field input:focus,
+.field select:focus,
 .field textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);

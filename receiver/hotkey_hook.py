@@ -36,6 +36,7 @@ BROWSER_EXES = {
 # 在这些 Agent 窗口前台时，Alt+Z 用于"返回浏览器"
 AGENT_EXES = {
     "workbuddyai-app.exe",
+    "workbuddy-app.exe",
 }
 
 VK_A = 0x41

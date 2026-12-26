@@ -3,9 +3,11 @@
 """WorkBuddy 截图收件服务（仅监听本机 127.0.0.1:17890）。
 
 接口：
-  GET  /ping    健康检查，返回收件箱目录、已收张数、自动发送开关
-  POST /upload  接收 PNG 图片（?url=&title=&prompt=&autosend=1）
-                保存到 inbox/，当 autosend=1 时自动把截图送进 WorkBuddy 并发送问题
+  GET  /ping    健康检查，返回收件箱目录、已收张数、自动发送开关、当前目标应用
+  GET  /config  返回目标应用设置（可选列表 + 当前选中）
+  POST /config  修改目标应用设置，body JSON：{"target_app": "workbuddyai" | "workbuddy"}
+  POST /upload  接收 PNG 图片（?url=&title=&prompt=&autosend=1&target_app=可选单次覆盖）
+                保存到 inbox/，当 autosend=1 时自动把截图送进所选应用并发送问题
   GET  /latest  返回最近一张截图（PNG）
 
 每张截图保存为 inbox/shot_YYYYMMDD_HHMMSS_mmm.png，
@@ -71,7 +73,7 @@ def dispatch_to_agent(image_path, prompt, cfg, log=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ShotInbox/2.0"
+    server_version = "ShotInbox/2.2"
 
     # ---------- helpers ----------
 
@@ -104,6 +106,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/ping":
             shots = list_shots()
             cfg = autosend.load_config()
+            target = autosend.resolve_target(cfg)
             self._json(
                 200,
                 {
@@ -113,7 +116,26 @@ class Handler(BaseHTTPRequestHandler):
                     "latest": shots[-1].name if shots else None,
                     "autosend": bool(cfg.get("enabled", True)),
                     "adapter": str(cfg.get("adapter", "workbuddy") or "workbuddy"),
-                    "version": "2.1",
+                    "target_app": target["id"],
+                    "target_label": target["label"],
+                    "version": "2.2",
+                },
+            )
+            return
+
+        if parsed.path == "/config":
+            cfg = autosend.load_config()
+            target = autosend.resolve_target(cfg)
+            self._json(
+                200,
+                {
+                    "ok": True,
+                    "target_app": str(cfg.get("target_app") or "workbuddyai"),
+                    "target_label": target["label"],
+                    "targets": [
+                        {"id": k, "label": v["label"], "process_name": v["process_name"]}
+                        for k, v in autosend.TARGET_PRESETS.items()
+                    ],
                 },
             )
             return
@@ -180,6 +202,29 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(500, {"ok": False, "error": str(exc)})
             return
 
+        # 修改目标应用：POST /config  {"target_app": "workbuddyai" | "workbuddy"}
+        if parsed.path == "/config":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            raw = self.rfile.read(min(max(length, 0), 65536)) if 0 < length <= 65536 else b""
+            try:
+                payload = json.loads(raw.decode("utf-8") or "{}")
+            except Exception:
+                self._json(400, {"ok": False, "error": "body 必须是 JSON"})
+                return
+            target_app = str(payload.get("target_app", "")).strip()
+            if target_app not in autosend.TARGET_PRESETS:
+                valid = ", ".join(autosend.TARGET_PRESETS.keys())
+                self._json(400, {"ok": False, "error": f"未知的 target_app：{target_app!r}，可选：{valid}"})
+                return
+            cfg = autosend.save_config({"target_app": target_app})
+            target = autosend.resolve_target(cfg)
+            print(f"[config] 目标应用已切换为 {target['label']}（{target['process_name']}）", flush=True)
+            self._json(200, {"ok": True, "target_app": target_app, "target_label": target["label"]})
+            return
+
         if parsed.path != "/upload":
             self._json(404, {"ok": False, "error": "not found"})
             return
@@ -216,6 +261,9 @@ class Handler(BaseHTTPRequestHandler):
         want_autosend = (qs.get("autosend") or ["0"])[0] == "1"
 
         cfg = autosend.load_config()
+        req_target = (qs.get("target_app") or [""])[0].strip()
+        if req_target in autosend.TARGET_PRESETS:
+            cfg = {**cfg, "target_app": req_target}  # 单次请求覆盖，不改持久化配置
         autosend_result = None
 
         if want_autosend:

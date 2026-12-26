@@ -11,5 +11,6 @@
   "process_name": "workbuddyai-app.exe",
   "custom_endpoint": "",
   "custom_token": "",
-  "custom_timeout_s": 60
+  "custom_timeout_s": 60,
+  "target_app": "workbuddyai"
 }
