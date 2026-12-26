@@ -210,8 +210,9 @@ async function finishShot(dataUrl, meta, prompt, settings) {
       result.saved = { path: info.path, file: info.file };
       if (info.autosend) {
         result.autoSent = !!info.autosend.ok;
+        result.targetLabel = info.autosend.target || null;
         if (!info.autosend.ok) {
-          result.error = `自动发送到 WorkBuddy 失败：${info.autosend.error || '未知原因'}`;
+          result.error = `自动发送失败：${info.autosend.error || '未知原因'}`;
         }
       } else {
         result.error = '本地服务未返回自动发送结果（请重启 start-receiver.bat 更新服务）';

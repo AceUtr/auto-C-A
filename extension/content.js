@@ -393,8 +393,16 @@
       chrome.runtime.sendMessage({ type: 'SB_ASK', prompt })
         .then((res) => {
           clog('ask resp ok=' + !!(res && res.ok) + ' err=' + ((res && res.error) || ''));
-          if (res && res.ok) showToast('已发送到 WorkBuddy，正在为你打开…', 1800);
-          else showToast('发送失败：' + ((res && res.error) || '未知错误'), 3200);
+          if (res && res.ok) {
+            const r = res.result || {};
+            if (r.autoSent) {
+              showToast('已发送到 ' + (r.targetLabel || '所选应用') + '…', 1800);
+            } else {
+              showToast((r.error || '未自动发送') + (r.saved ? '（截图已存收件箱，可手动粘贴）' : ''), 5500);
+            }
+          } else {
+            showToast('发送失败：' + ((res && res.error) || '未知错误'), 3200);
+          }
         })
         .catch((e) => {
           clog('ask send ERR ' + ((e && e.message) || e));

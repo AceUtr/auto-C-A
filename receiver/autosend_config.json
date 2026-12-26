@@ -12,5 +12,5 @@
   "custom_endpoint": "",
   "custom_token": "",
   "custom_timeout_s": 60,
-  "target_app": "workbuddyai"
+  "target_app": "workbuddy"
 }

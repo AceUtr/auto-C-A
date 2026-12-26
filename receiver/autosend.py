@@ -247,6 +247,7 @@ else:
 
     def find_workbuddy_window(cfg):
         target = resolve_target(cfg)
+        strict_title = target["id"] == "custom"  # 预设目标靠进程名精确区分，不再硬卡窗口标题
         found = []
         CB = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
@@ -257,11 +258,6 @@ else:
                 n = u.GetWindowTextLengthW(hwnd)
                 if n <= 0:
                     return True
-                buf = ctypes.create_unicode_buffer(n + 1)
-                u.GetWindowTextW(hwnd, buf, n + 1)
-                title = buf.value
-                if target["window_title_keyword"].lower() not in title.lower():
-                    return True
                 cls = ctypes.create_unicode_buffer(128)
                 u.GetClassNameW(hwnd, cls, 128)
                 if cls.value != "Chrome_WidgetWin_1":
@@ -270,21 +266,34 @@ else:
                 exe = _process_exe(_window_pid(hwnd))
                 if target["process_name"] and exe != target["process_name"]:
                     return True
+                if strict_title:
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    u.GetWindowTextW(hwnd, buf, n + 1)
+                    if target["window_title_keyword"].lower() not in buf.value.lower():
+                        return True
+                # 最小化窗口的 rect 是系统占位值（尺寸很小），不能按面积过滤，先收下，恢复后再取真实尺寸
+                iconic = bool(u.IsIconic(hwnd))
                 r = wt.RECT()
                 u.GetWindowRect(hwnd, ctypes.byref(r))
-                area = (r.right - r.left) * (r.bottom - r.top)
-                if area > 10000:
-                    found.append((area, hwnd, title, r.left, r.top, r.right, r.bottom))
+                area = max(0, r.right - r.left) * max(0, r.bottom - r.top)
+                if not iconic and area <= 10000:
+                    return True
+                # 排序优先级：正常显示 > 最小化；同状态面积大的优先
+                score = (0 if iconic else 10**15) + area
+                found.append((score, hwnd, iconic, left_top(r), r.right, r.bottom))
             except Exception:
                 pass
             return True
+
+        def left_top(r):
+            return r.left, r.top
 
         u.EnumWindows(CB(cb), 0)
         if not found:
             return None
         found.sort(key=lambda x: -x[0])
-        _, hwnd, title, left, top, right, bottom = found[0]
-        return {"hwnd": hwnd, "title": title, "left": left, "top": top, "right": right, "bottom": bottom}
+        _, hwnd, iconic, lt, right, bottom = found[0]
+        return {"hwnd": hwnd, "left": lt[0], "top": lt[1], "right": right, "bottom": bottom, "iconic": iconic}
 
     def force_foreground(hwnd):
         if u.IsIconic(hwnd):
@@ -353,15 +362,25 @@ else:
         if not win:
             return {"ok": False, "error": f"没找到 {label} 窗口（进程 {target['process_name']}），请先打开 {label}"}
 
-        if not force_foreground(win["hwnd"]):
-            return {"ok": False, "error": f"无法把 {label} 窗口切到前台"}
+        hwnd = win["hwnd"]
+        # 最小化的窗口先恢复，再切到前台
+        if u.IsIconic(hwnd):
+            u.ShowWindow(hwnd, 9)  # SW_RESTORE
+            time.sleep(0.35)
+        if not force_foreground(hwnd) or u.GetForegroundWindow() != hwnd:
+            return {"ok": False, "error": f"无法把 {label} 窗口切到前台（可能被系统前台锁定）"}
 
         time.sleep(cfg.get("delay_after_focus_ms", 450) / 1000.0)
+        # 恢复/切换后重新读取真实窗口位置尺寸（最小化时的 rect 是无效坐标，不能用）
+        r_now = wt.RECT()
+        u.GetWindowRect(hwnd, ctypes.byref(r_now))
+        w = r_now.right - r_now.left
+        h = r_now.bottom - r_now.top
+        if w < 200 or h < 200 or u.GetForegroundWindow() != hwnd:
+            return {"ok": False, "error": f"{label} 窗口尺寸或前台状态异常（{w}x{h}），已中止发送以免发错窗口"}
 
-        w = win["right"] - win["left"]
-        h = win["bottom"] - win["top"]
-        cx = win["left"] + w * float(cfg.get("click_x_ratio", 0.5))
-        cy = win["top"] + h * float(cfg.get("click_y_ratio", 0.85))
+        cx = r_now.left + w * float(cfg.get("click_x_ratio", 0.5))
+        cy = r_now.top + h * float(cfg.get("click_y_ratio", 0.85))
 
         # 1) 点击输入框
         click_at(cx, cy)
