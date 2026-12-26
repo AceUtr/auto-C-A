@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "截图传送门 · WorkBuddy",
+  "version": "2.1.0",
+  "description": "按 Alt+A 框选截图，5 秒后自动发送到 WorkBuddy 并提问（回车可立即发送，提示词可自定义）；不启用扩展时不会发送任何内容。",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "notifications",
+    "offscreen",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "截图传送门",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "commands": {
+    "capture-region": {
+      "suggested_key": {
+        "default": "Alt+A"
+      },
+      "description": "框选区域截图并自动发送到 WorkBuddy"
+    },
+    "capture-region-backup": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "框选区域截图（备用快捷键）"
+    }
+  }
+}

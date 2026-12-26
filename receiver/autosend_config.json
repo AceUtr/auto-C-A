@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "adapter": "workbuddy",
+  "click_x_ratio": 0.5,
+  "click_y_ratio": 0.85,
+  "default_prompt": "帮我看看这张截图：先说明画面里有什么；如果里面有题目请解答，如果是报错或界面问题请分析原因并给出解决办法。",
+  "delay_after_focus_ms": 450,
+  "delay_after_image_paste_ms": 1100,
+  "delay_after_text_paste_ms": 450,
+  "window_title_keyword": "WorkBuddy",
+  "process_name": "workbuddyai-app.exe",
+  "custom_endpoint": "",
+  "custom_token": "",
+  "custom_timeout_s": 60
+}

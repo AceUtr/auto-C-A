@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>截图传送门</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="36" height="36">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#6366f1"/>
+            <stop offset="1" stop-color="#8b5cf6"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#g)"/>
+        <path d="M15 21v-4a2 2 0 0 1 2-2h4M33 21v-4a2 2 0 0 0-2-2h-4M15 27v4a2 2 0 0 0 2 2h4M33 27v4a2 2 0 0 1-2 2h-4"
+              fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="24" cy="24" r="3" fill="#fff"/>
+      </svg>
+    </div>
+    <div class="title-wrap">
+      <h1>截图传送门</h1>
+      <p class="sub">Alt+A 截图 → 自动发送并提问</p>
+    </div>
+    <span id="serverDot" class="dot" title="本地接收服务状态"></span>
+  </header>
+
+  <section class="actions">
+    <button id="btnRegion" class="btn primary">
+      <span class="btn-main">框选截图并发送</span>
+      <span class="btn-key">Alt + A</span>
+    </button>
+    <button id="btnFull" class="btn ghost">截取当前可见页面并发送</button>
+  </section>
+
+  <p id="hint" class="hint">按 Alt+A 框选截图后，5 秒内不输入会自动送入 WorkBuddy 并提问；直接回车立即发送。发送后按 Alt+Z 可返回浏览器。不启用本扩展时不会发送任何内容。</p>
+
+  <section id="lastCard" class="card" hidden>
+    <div class="card-head">
+      <span class="card-title">最近一张</span>
+      <span id="lastTime" class="muted"></span>
+    </div>
+    <div class="thumb-wrap">
+      <img id="lastImg" alt="最近截图">
+    </div>
+    <div class="card-foot">
+      <span id="lastStatus" class="status"></span>
+      <button id="btnCopy" class="mini">复制图片</button>
+    </div>
+  </section>
+
+  <details class="settings">
+    <summary>设置</summary>
+    <label class="field">
+      <span>本地接收地址</span>
+      <input id="serverUrl" type="text" spellcheck="false" placeholder="http://127.0.0.1:17890">
+    </label>
+    <label class="check"><input id="autoSend" type="checkbox"> 截图后自动发送到 WorkBuddy 并提问</label>
+    <label class="check"><input id="autoCopy" type="checkbox"> 截图后同时复制到剪贴板（备用）</label>
+    <label class="field">
+      <span>默认提问（5 秒内不输入时自动发送；回车可直接跳过等待）</span>
+      <textarea id="defaultPrompt" rows="3" spellcheck="false"></textarea>
+    </label>
+    <div class="settings-foot">
+      <button id="btnSave" class="mini">保存设置</button>
+      <span id="saveTip" class="muted"></span>
+    </div>
+  </details>
+
+  <footer class="foot">
+    <span id="serverInfo" class="muted">正在检测收件服务…</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
