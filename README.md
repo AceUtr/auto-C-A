@@ -79,6 +79,9 @@
    截图收件服务已启动: http://127.0.0.1:17890
    [hotkey] Alt+A 转发已启用：浏览器内 Alt+A → Alt+Shift+K；WorkBuddy 内 Alt+Z → 返回浏览器
    ```
+   > **不想每次手动开？** 在仓库根目录用 PowerShell 运行一次 `install-autostart.ps1`（`powershell -ExecutionPolicy Bypass -File install-autostart.ps1`）：
+   > 它会注册计划任务「auto-C-A Receiver」——登录 Windows 后自动以无窗口方式启动服务，之后每 5 分钟看护一次（挂了自动拉起、已在跑不重复启动），日志写到 `receiver.log`。
+   > 取消自启：`Unregister-ScheduledTask -TaskName "auto-C-A Receiver" -Confirm:$false`。
 2. **加载扩展**：浏览器打开 `edge://extensions`（Chrome 为 `chrome://extensions`）→ 打开「开发人员模式」→「加载解压缩的扩展」→ 选择本仓库的 `extension` 文件夹。
 3. **固定扩展图标**（可选）：点扩展图标可看到服务状态、最近一张截图、设置。
 4. **使用**：在网页上按 `Alt + A` → 拖拽框选 → 松开 → 提问框弹出：
@@ -221,7 +224,8 @@ auto-C&A/
 │  ├─ ADAPTING.md             # 适配其他 Agent 的详细指南
 │  └─ panel.png               # 提问框界面截图
 ├─ inbox/                     # 收件箱（运行时生成，已 gitignore）
-├─ start-receiver.bat         # 双击启动本地服务
+├─ start-receiver.bat         # 双击启动本地服务（前台黑窗口）
+├─ install-autostart.ps1      # 一键注册开机自启 + 看门狗计划任务（后台无窗口常驻）
 ├─ tools/gen_icons.py         # 重新生成扩展图标
 ├─ LICENSE                    # MIT
 └─ README.md
@@ -231,7 +235,8 @@ auto-C&A/
 
 ## 八、常见问题
 
-- **按 `Alt+A` 没反应**：先确认 `start-receiver.bat` 开着（钩子负责转发）；再确认扩展已启用；`edge://extensions/shortcuts` 里应显示 `Alt+A` 与 `Alt+Shift+K`。
+- **按 `Alt+A` 没反应**：先确认本地服务在运行（`curl http://127.0.0.1:17890/ping` 或 `start-receiver.bat` 开着；钩子负责转发）；再确认扩展已启用；`edge://extensions/shortcuts` 里应显示 `Alt+A` 与 `Alt+Shift+K`。
+- **重启电脑后不想每次手动开服务**：跑一次 `install-autostart.ps1`（见第三节），之后登录 Windows 自动常驻；排查问题看仓库根目录的 `receiver.log`。
 - **弹窗圆点变红**：本地服务没启动。此时截图仍会存收件箱并写剪贴板，但不会自动发送。
 - **提示"当前页面是浏览器内置页面，无法截图"**：`edge://`、`chrome://`、扩展商店、PDF 阅读器等不允许注入脚本。
 - **自动发送失败**：看收件服务窗口的 `[autosend]` 日志；WorkBuddy 窗口布局变化时微调 `click_x_ratio` / `click_y_ratio`，或调大粘贴延时。

@@ -39,6 +39,18 @@ BASE_DIR = HERE.parent
 INBOX = BASE_DIR / "inbox"
 INBOX.mkdir(parents=True, exist_ok=True)
 
+# 无窗口方式启动（pythonw.exe / 计划任务）时没有控制台，把日志落到 receiver.log，
+# 这样后台常驻也能排查问题；有控制台时保持原样直接打印。
+if sys.stdout is None or sys.stderr is None:
+    try:
+        _logf = open(BASE_DIR / "receiver.log", "a", encoding="utf-8", buffering=1)
+        if sys.stdout is None:
+            sys.stdout = _logf
+        if sys.stderr is None:
+            sys.stderr = _logf
+    except Exception:
+        pass
+
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 MAX_BYTES = 60 * 1024 * 1024
 
